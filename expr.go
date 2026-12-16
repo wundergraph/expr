@@ -16,10 +16,34 @@ import (
 	"github.com/expr-lang/expr/parser"
 	"github.com/expr-lang/expr/patcher"
 	"github.com/expr-lang/expr/vm"
+	"github.com/expr-lang/expr/vm/runtime"
 )
 
 // Option for configuring config.
 type Option func(c *conf.Config)
+
+// MethodDesc describes a method's name, signature and receiver binding.
+type MethodDesc = runtime.MethodDesc
+
+// MethodTable maps exact receiver types to exported methods. For reflection
+// parity, register the full method set of each type, including value methods
+// on *T and promoted methods on structs with embedded fields.
+type MethodTable = runtime.MethodTable
+
+// WithMethodTable restricts method lookup to table. An empty table hides all
+// methods. It panics on malformed entries. Do not modify the table or its
+// slices after this call. Pass the option before ConstExpr, which binds immediately.
+// Dynamic lookup tries the concrete type, then matching interfaces in ascending
+// order of package path, name and type string.
+// A nil table uses reflection unless built with -tags=expr_no_reflect. With
+// that tag, Eval, docgen, runtime.Fetch, runtime.FetchMethod and lookups on
+// nature.FromType or nature.NatureOf with a nil cache cannot resolve methods.
+func WithMethodTable(table MethodTable) Option {
+	methods := runtime.NewMethodResolver(table)
+	return func(c *conf.Config) {
+		c.NtCache.Resolver = methods
+	}
+}
 
 // Env specifies expected input of env for type checks.
 // If struct is passed, all fields will be treated as variables,

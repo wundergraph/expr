@@ -21,6 +21,7 @@ type Program struct {
 	Arguments []int
 	Constants []any
 
+	methods   *runtime.MethodResolver
 	source    file.Source
 	node      ast.Node
 	locations []file.Location
@@ -55,6 +56,12 @@ func NewProgram(
 		debugInfo: debugInfo,
 		span:      span,
 	}
+}
+
+// SetMethodResolver sets the method lookup used by the compiled program.
+// The compiler calls it before the program is shared.
+func (program *Program) SetMethodResolver(methods *runtime.MethodResolver) {
+	program.methods = methods
 }
 
 // Source returns origin file.Source.

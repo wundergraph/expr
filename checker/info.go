@@ -6,6 +6,7 @@ import (
 	"github.com/expr-lang/expr/ast"
 	. "github.com/expr-lang/expr/checker/nature"
 	"github.com/expr-lang/expr/vm"
+	"github.com/expr-lang/expr/vm/runtime"
 )
 
 func FieldIndex(c *Cache, env Nature, node ast.Node) (bool, []int, string) {
@@ -39,8 +40,14 @@ func MethodIndex(c *Cache, env Nature, node ast.Node) (bool, int, string) {
 		if name, ok := n.Property.(*ast.StringNode); ok {
 			base := n.Node.Type()
 			if base != nil && base.Kind() != reflect.Interface {
-				if m, ok := base.MethodByName(name.Value); ok {
-					return true, m.Index, name.Value
+				if c != nil && c.Resolver != nil {
+					if _, index, found := c.Resolver.Lookup(base, name.Value); found {
+						return true, index, name.Value
+					}
+				} else if runtime.ReflectMethods {
+					if m, ok := base.MethodByName(name.Value); ok {
+						return true, m.Index, name.Value
+					}
 				}
 			}
 		}

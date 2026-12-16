@@ -117,7 +117,7 @@ func (vm *VM) Run(program *Program, env any) (_ any, err error) {
 			vm.push(vm.Variables[arg])
 
 		case OpLoadConst:
-			vm.push(runtime.Fetch(env, program.Constants[arg]))
+			vm.push(program.methods.Fetch(env, program.Constants[arg]))
 
 		case OpLoadField:
 			vm.push(runtime.FetchField(env, program.Constants[arg].(*runtime.Field)))
@@ -126,7 +126,7 @@ func (vm *VM) Run(program *Program, env any) (_ any, err error) {
 			vm.push(env.(map[string]any)[program.Constants[arg].(string)])
 
 		case OpLoadMethod:
-			vm.push(runtime.FetchMethod(env, program.Constants[arg].(*runtime.Method)))
+			vm.push(program.methods.FetchMethod(env, program.Constants[arg].(*runtime.Method)))
 
 		case OpLoadFunc:
 			vm.push(program.functions[arg])
@@ -134,7 +134,7 @@ func (vm *VM) Run(program *Program, env any) (_ any, err error) {
 		case OpFetch:
 			b := vm.pop()
 			a := vm.pop()
-			vm.push(runtime.Fetch(a, b))
+			vm.push(program.methods.Fetch(a, b))
 
 		case OpFetchField:
 			a := vm.pop()
@@ -145,7 +145,7 @@ func (vm *VM) Run(program *Program, env any) (_ any, err error) {
 
 		case OpMethod:
 			a := vm.pop()
-			vm.push(runtime.FetchMethod(a, program.Constants[arg].(*runtime.Method)))
+			vm.push(program.methods.FetchMethod(a, program.Constants[arg].(*runtime.Method)))
 
 		case OpTrue:
 			vm.push(true)

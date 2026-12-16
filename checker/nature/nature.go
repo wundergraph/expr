@@ -7,6 +7,7 @@ import (
 
 	"github.com/expr-lang/expr/builtin"
 	"github.com/expr-lang/expr/internal/deref"
+	"github.com/expr-lang/expr/vm/runtime"
 )
 
 var (
@@ -98,6 +99,8 @@ type TypeData struct {
 // from the Nature type, they only describe. However, when receiving a Nature
 // from one of those packages, the cache must be set immediately.
 type Cache struct {
+	Resolver *runtime.MethodResolver
+
 	methods map[reflect.Type]*methodset
 	structs map[reflect.Type]Nature
 }
@@ -213,6 +216,10 @@ func ArrayFromType(c *Cache, t reflect.Type) Nature {
 }
 
 func (n *Nature) IsAny(c *Cache) bool {
+	// Hiding methods must not turn a nonempty interface into any.
+	if !runtime.ReflectMethods || c != nil && c.Resolver != nil {
+		return n.Type != nil && n.Kind == reflect.Interface && n.Type.NumMethod() == 0
+	}
 	return n.Type != nil && n.Kind == reflect.Interface && n.NumMethods(c) == 0
 }
 
@@ -288,13 +295,38 @@ func (n *Nature) getMethodset(c *Cache) *methodset {
 }
 
 func (n *Nature) NumMethods(c *Cache) int {
+	if c != nil && c.Resolver != nil {
+		return len(c.Resolver.Methods(n.Type))
+	}
+	if !runtime.ReflectMethods {
+		return 0
+	}
 	if s := n.getMethodset(c); s != nil {
 		return s.numMethod
 	}
 	return 0
 }
 
+func (n *Nature) methodNature(c *Cache, t reflect.Type, index int) Nature {
+	nt := c.FromType(t)
+	// Interface signatures omit the receiver and are bound by name.
+	if n.Kind != reflect.Interface {
+		nt.Method = true
+		nt.MethodIndex = index
+	}
+	return nt
+}
+
 func (n *Nature) MethodByName(c *Cache, name string) (Nature, bool) {
+	if c != nil && c.Resolver != nil {
+		if m, index, ok := c.Resolver.Lookup(n.Type, name); ok {
+			return n.methodNature(c, m.FuncType, index), true
+		}
+		return Nature{}, false
+	}
+	if !runtime.ReflectMethods {
+		return Nature{}, false
+	}
 	if s := n.getMethodset(c); s != nil {
 		if m := s.method(c, name); m != nil {
 			return m.nature, true
@@ -437,15 +469,18 @@ func (n *Nature) All(c *Cache) map[string]Nature {
 		return table
 	}
 
-	for i := 0; i < n.NumMethods(c); i++ {
-		method := n.Type.Method(i)
-		nt := c.FromType(method.Type)
-		if nt.TypeData == nil {
-			nt.TypeData = new(TypeData)
+	if c != nil && c.Resolver != nil {
+		for i, m := range c.Resolver.Methods(n.Type) {
+			table[m.Name] = n.methodNature(c, m.FuncType, i)
 		}
-		nt.Method = true
-		nt.MethodIndex = method.Index
-		table[method.Name] = nt
+	} else if runtime.ReflectMethods {
+		for i := 0; i < n.NumMethods(c); i++ {
+			method := n.Type.Method(i)
+			nt := c.FromType(method.Type)
+			nt.Method = true
+			nt.MethodIndex = method.Index
+			table[method.Name] = nt
+		}
 	}
 
 	t := deref.Type(n.Type)

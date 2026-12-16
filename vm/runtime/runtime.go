@@ -19,13 +19,22 @@ type fieldCacheKey struct {
 }
 
 func Fetch(from, i any) any {
+	return (*MethodResolver)(nil).Fetch(from, i)
+}
+
+// Fetch resolves methods, fields and indexed values using the program's table.
+func (r *MethodResolver) Fetch(from, i any) any {
 	v := reflect.ValueOf(from)
 	if v.Kind() == reflect.Invalid {
 		panic(fmt.Sprintf("cannot fetch %v from %T", i, from))
 	}
 
 	// Methods can be defined on any type.
-	if v.NumMethod() > 0 {
+	if r != nil {
+		if method, ok := r.Bind(from, i); ok {
+			return method
+		}
+	} else if ReflectMethods && v.NumMethod() > 0 {
 		if methodName, ok := i.(string); ok {
 			method := v.MethodByName(methodName)
 			if method.IsValid() {
@@ -149,13 +158,21 @@ type Method struct {
 }
 
 func FetchMethod(from any, method *Method) any {
-	v := reflect.ValueOf(from)
-	kind := v.Kind()
-	if kind != reflect.Invalid {
-		// Methods can be defined on any type, no need to dereference.
-		method := v.Method(method.Index)
-		if method.IsValid() {
-			return method.Interface()
+	return (*MethodResolver)(nil).FetchMethod(from, method)
+}
+
+// FetchMethod binds a compiled method index to the current receiver.
+func (r *MethodResolver) FetchMethod(from any, method *Method) any {
+	if ReflectMethods && r == nil && from != nil {
+		return reflect.ValueOf(from).Method(method.Index).Interface()
+	}
+	if r != nil && from != nil {
+		methods := r.table[reflect.TypeOf(from)]
+		if method.Index >= 0 && method.Index < len(methods) && methods[method.Index].Name == method.Name {
+			return methods[method.Index].Bind(from)
+		}
+		if bound, ok := r.Bind(from, method.Name); ok {
+			return bound
 		}
 	}
 	panic(fmt.Sprintf("cannot fetch %v from %T", method.Name, from))
