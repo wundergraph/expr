@@ -78,6 +78,7 @@ func Compile(tree *parser.Tree, config *conf.Config) (program *Program, err erro
 		c.debugInfo,
 		span,
 	)
+	program.SetMethodResolver(c.ntCache.Resolver)
 	return
 }
 
@@ -776,11 +777,9 @@ func (c *compiler) CallNode(node *ast.CallNode) {
 		fnNumIn := fn.NumIn()
 		switch callee := node.Callee.(type) {
 		case *ast.MemberNode:
-			if prop, ok := callee.Property.(*ast.StringNode); ok {
-				if _, ok = callee.Node.Type().MethodByName(prop.Value); ok && callee.Node.Type().Kind() != reflect.Interface {
-					fnInOffset = 1
-					fnNumIn--
-				}
+			if ok, _, _ := checker.MethodIndex(c.ntCache, Nature{}, callee); ok {
+				fnInOffset = 1
+				fnNumIn--
 			}
 		case *ast.IdentifierNode:
 			if t, ok := c.config.Env.MethodByName(c.ntCache, callee.Value); ok && t.Method {
@@ -1140,6 +1139,11 @@ func (c *compiler) BuiltinNode(node *ast.BuiltinNode) {
 			c.debugInfo[fmt.Sprintf("const_%d", id)] = node.Name
 			c.emit(OpCallSafe, len(node.Arguments))
 		} else if f.Func != nil {
+			if methods := c.ntCache.Resolver; node.Name == "get" && methods != nil {
+				f = &builtin.Function{Name: f.Name, Func: func(args ...any) (any, error) {
+					return builtin.Get(methods, args[0], args[1])
+				}}
+			}
 			c.emitFunction(f, len(node.Arguments))
 		}
 		return

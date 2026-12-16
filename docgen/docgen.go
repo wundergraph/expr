@@ -8,6 +8,7 @@ import (
 	"github.com/expr-lang/expr/checker/nature"
 	"github.com/expr-lang/expr/conf"
 	"github.com/expr-lang/expr/internal/deref"
+	"github.com/expr-lang/expr/vm/runtime"
 )
 
 // Kind can be any of array, map, struct, func, string, int, float, bool or any.
@@ -130,7 +131,7 @@ func (c *Context) use(t reflect.Type, ops ...option) *Type {
 	// Methods of struct should be gathered from original struct with pointer,
 	// as methods maybe declared on pointer receiver. Also this method retrieves
 	// all embedded structs methods as well, no need to recursion.
-	for i := 0; i < t.NumMethod(); i++ {
+	for i := 0; runtime.ReflectMethods && i < t.NumMethod(); i++ {
 		m := t.Method(i)
 		if isPrivate(m.Name) || isProtobuf(m.Name) {
 			continue

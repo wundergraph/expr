@@ -387,6 +387,11 @@ func flatten(arg reflect.Value, depth int) ([]any, error) {
 func get(params ...any) (out any, err error) {
 	from := params[0]
 	i := params[1]
+	return Get(nil, from, i)
+}
+
+// Get implements get with the program's method table.
+func Get(methods *runtime.MethodResolver, from, i any) (any, error) {
 	v := reflect.ValueOf(from)
 
 	if from == nil {
@@ -397,14 +402,8 @@ func get(params ...any) (out any, err error) {
 		panic(fmt.Sprintf("cannot fetch %v from %T", i, from))
 	}
 
-	// Methods can be defined on any type.
-	if v.NumMethod() > 0 {
-		if methodName, ok := i.(string); ok {
-			method := v.MethodByName(methodName)
-			if method.IsValid() {
-				return method.Interface(), nil
-			}
-		}
+	if method, ok := methods.Bind(from, i); ok {
+		return method, nil
 	}
 
 	switch v.Kind() {
