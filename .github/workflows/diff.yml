@@ -2,7 +2,7 @@ name: diff
 
 on:
   pull_request:
-    branches: [ master ]
+    branches: [ master, "release/**" ]
 
 jobs:
   bench:
